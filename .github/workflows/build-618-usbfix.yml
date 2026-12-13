@@ -1,4 +1,4 @@
-name: Build venus 6.18 (USB + SukiSU Nova + WiFi QCA6490)
+name: Build 6.18 diag (USB + root, no WiFi change)
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ jobs:
         with:
           ref: "6.18"
 
-      - name: Install build deps
+      - name: Install deps
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -24,40 +24,36 @@ jobs:
             cpio kmod rsync zip unzip git ca-certificates
           clang --version | head -1
 
-      - name: Install SukiSU Nova kernel
+      - name: Install BakaSU kernel
         run: |
           set -e
-          curl -fsSL --retry 3 -o /tmp/ssn.tar.gz \
-            https://github.com/SukiSU-Nova/SukiSU-Nova/archive/refs/heads/main.tar.gz
-          mkdir -p /tmp/ssn
-          tar xzf /tmp/ssn.tar.gz -C /tmp/ssn --strip-components=1
+          curl -fsSL --retry 3 -o /tmp/bsu.tar.gz \
+            https://github.com/Baka-SU/BakaSU/archive/refs/heads/main.tar.gz
+          mkdir -p /tmp/bsu
+          tar xzf /tmp/bsu.tar.gz -C /tmp/bsu --strip-components=1
 
           rm -rf KernelSU drivers/kernelsu
           mkdir -p drivers/kernelsu
-          cp -r /tmp/ssn/kernel/. drivers/kernelsu/
-          cp -r /tmp/ssn/uapi drivers/kernelsu/uapi
-          cp -rn /tmp/ssn/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
+          cp -r /tmp/bsu/kernel/. drivers/kernelsu/
+          cp -r /tmp/bsu/uapi drivers/kernelsu/uapi
+          cp -rn /tmp/bsu/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
 
-          # 娉ㄦ剰锛氬畬鍏ㄤ笉鏀?Kbuild锛宲reinit 鐢?CONFIG_HEADERS_INSTALL 鑷姩闄嶇骇
-          echo "--- 鏍￠獙 ---"
-          ls drivers/kernelsu/ | head -8
+          echo "--- BakaSU 缁撴瀯 ---"
+          ls drivers/kernelsu/ | head -10
           ls drivers/kernelsu/uapi/ | head -5
-          ls drivers/kernelsu/preinit/ 2>/dev/null || echo "preinit 鐩綍缁撴瀯淇濈暀"
-          grep -c 'preinit' drivers/kernelsu/Kbuild
 
-      - name: Patch defconfig
+      - name: Patch defconfig (KSU=y + skip preinit + USB)
         run: |
           D=arch/arm64/configs/venus_defconfig
 
-          # 1) KSU 鍐呭缓
+          # root: KSU 鍐呭缓
           sed -i 's/^CONFIG_KSU=m$/CONFIG_KSU=y/' "$D"
 
-          # 2) 鍏虫帀 HEADERS_INSTALL 鈫?Kbuild 閲岀殑 preinit 璧?else 鍒嗘敮鑷姩绂佺敤
-          sed -i 's/^CONFIG_HEADERS_INSTALL=y$/# CONFIG_HEADERS_INSTALL is not set/' "$D"
+          # 璺宠繃 preinit锛圚EADERS_INSTALL 鍏抽棴 鈫?Kbuild 鑷姩璧?else 鍒嗘敮锛?          sed -i 's/^CONFIG_HEADERS_INSTALL=y$/# CONFIG_HEADERS_INSTALL is not set/' "$D"
           grep -q '^# CONFIG_HEADERS_INSTALL is not set' "$D" || \
             echo '# CONFIG_HEADERS_INSTALL is not set' >> "$D"
 
-          # 3) USB 淇
+          # USB 涓変欢濂楋紙鍜岀 1 鐗堜竴鑷达級
           grep -q '^CONFIG_USB_DWC3_DUAL_ROLE=y' "$D" || \
             sed -i 's/^CONFIG_USB_DWC3=y$/CONFIG_USB_DWC3=y\nCONFIG_USB_DWC3_DUAL_ROLE=y/' "$D"
           for k in CONFIG_USB_ROLE_SWITCH CONFIG_USB_DWC3_QCOM CONFIG_TYPEC_MUX_GPIO \
@@ -65,32 +61,19 @@ jobs:
             grep -q "^$k=y" "$D" || echo "$k=y" >> "$D"
           done
 
-          # 4) WiFi QCA6490 + 璋冭瘯
-          for k in CONFIG_QCA_CLD_WLAN CONFIG_CNSS2 CONFIG_CNSS2_QMI CONFIG_CNSS_ASYNC \
-                   CONFIG_CNSS_QCA6490 CONFIG_CNSS_GENL CONFIG_CNSS2_DEBUG; do
-            if grep -q "^# $k is not set" "$D"; then
-              sed -i "s/^# $k is not set/$k=y/" "$D"
-            elif ! grep -q "^$k=y" "$D"; then
-              echo "$k=y" >> "$D"
-            fi
-          done
-
-          echo "--- 鏈€缁堥厤缃?---"
-          grep -nE '^(CONFIG_KSU=|#? ?CONFIG_HEADERS_INSTALL|CONFIG_USB_DWC3|CONFIG_CNSS|CONFIG_QCA_CLD)' "$D"
+          echo "--- 鏈€缁堝叧閿厤缃?---"
+          grep -nE '^(CONFIG_KSU=|#? ?CONFIG_HEADERS_INSTALL|CONFIG_USB_DWC3|CONFIG_USB_ROLE_SWITCH)' "$D"
 
       - name: Build Image
         run: |
           export ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1
           make O=out venus_defconfig
-          echo "=== 纭 usr/include 涓嶅瓨鍦紙preinit 搴旇璺宠繃锛?=="
-          ls -d out/usr/include 2>/dev/null && echo "WARN: usr/include 浠嶅瓨鍦? || echo "OK: usr/include 涓嶅瓨鍦?
-          grep -E 'CONFIG_HEADERS_INSTALL' out/.config
           make O=out -j$(nproc) Image
           ls -lh out/arch/arm64/boot/Image
 
-      - name: Upload Image
+      - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: Image-6.18-full
+          name: Image-618-diag
           path: out/arch/arm64/boot/Image
           if-no-files-found: error
