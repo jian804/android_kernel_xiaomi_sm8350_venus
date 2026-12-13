@@ -29,6 +29,7 @@ jobs:
         run: |
           D=arch/arm64/configs/venus_defconfig
           # 涓変欢濂楋細dwc3 鍙岃鑹?/ 瑙掕壊鍒囨崲 / QCOM 鐗堟帶鍒跺櫒
+          sed -i 's/^CONFIG_KSU=m$/CONFIG_KSU=y/' "$D"
           grep -q '^CONFIG_USB_DWC3_DUAL_ROLE=y' "$D" || \
             sed -i 's/^CONFIG_USB_DWC3=y$/CONFIG_USB_DWC3=y\nCONFIG_USB_DWC3_DUAL_ROLE=y/' "$D"
           for k in CONFIG_USB_ROLE_SWITCH CONFIG_USB_DWC3_QCOM CONFIG_TYPEC_MUX_GPIO CONFIG_PHY_QCOM_QUSB2 CONFIG_PHY_QCOM_QMP; do
@@ -41,7 +42,7 @@ jobs:
         run: |
           export ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1
           make O=out venus_defconfig
-          make O=out -j$(nproc) Image
+          make O=out -j$(nproc) Image modules
           ls -lh out/arch/arm64/boot/Image
 
       - name: Package AnyKernel3
