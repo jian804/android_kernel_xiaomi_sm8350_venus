@@ -1,4 +1,4 @@
-name: Build venus 6.18 with USB fix + SukiSU Nova + WiFi debug
+name: Build venus 6.18 (USB + SukiSU Nova + WiFi QCA6490)
 
 on:
   workflow_dispatch:
@@ -31,30 +31,19 @@ jobs:
             https://github.com/SukiSU-Nova/SukiSU-Nova/archive/refs/heads/main.tar.gz
           mkdir -p /tmp/ssn
           tar xzf /tmp/ssn.tar.gz -C /tmp/ssn --strip-components=1
-          echo "--- SukiSU Nova 涓嬭浇鎴愬姛 ---"
-          ls /tmp/ssn/kernel/ | head -6
 
           rm -rf KernelSU drivers/kernelsu
           mkdir -p drivers/kernelsu
           cp -r /tmp/ssn/kernel/. drivers/kernelsu/
-          # preinit runner 鍦ㄨ繖妫垫爲涓?include 璺緞瑙ｆ瀽涓嶄簡锛屽垹鎺夊畠鍜屼緷璧?          rm -rf drivers/kernelsu/preinit/runner
-          rm -f  drivers/kernelsu/preinit/blob.S
           cp -r /tmp/ssn/uapi drivers/kernelsu/uapi
           cp -rn /tmp/ssn/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
 
-          K=drivers/kernelsu/Kbuild
-          sed -i '/kernelsu-objs += preinit\/blob\.o/d' "$K"
-          sed -i '/KSU_RUNNER_CFLAGS/d'  "$K"
-          sed -i '/KSU_RUNNER_LDFLAGS/d' "$K"
-          sed -i '/quiet_cmd_ksu_runner/d' "$K"
-          sed -i '/cmd_ksu_runner/d'     "$K"
-          sed -i '/ksu_runner)/d'        "$K"
-          sed -i '/preinit\/runner\.elf/d' "$K"
-          sed -i '/KSU_PREINIT_RUNNER_BIN/d' "$K"
-
+          # 娉ㄦ剰锛氬畬鍏ㄤ笉鏀?Kbuild锛宲reinit 鐢?CONFIG_HEADERS_INSTALL 鑷姩闄嶇骇
           echo "--- 鏍￠獙 ---"
-          ls drivers/kernelsu/preinit/
-          grep -n 'preinit' "$K" || echo "(Kbuild 閲屽凡鏃?preinit 娈嬬暀)"
+          ls drivers/kernelsu/ | head -8
+          ls drivers/kernelsu/uapi/ | head -5
+          ls drivers/kernelsu/preinit/ 2>/dev/null || echo "preinit 鐩綍缁撴瀯淇濈暀"
+          grep -c 'preinit' drivers/kernelsu/Kbuild
 
       - name: Patch defconfig
         run: |
@@ -63,7 +52,12 @@ jobs:
           # 1) KSU 鍐呭缓
           sed -i 's/^CONFIG_KSU=m$/CONFIG_KSU=y/' "$D"
 
-          # 2) USB 淇
+          # 2) 鍏虫帀 HEADERS_INSTALL 鈫?Kbuild 閲岀殑 preinit 璧?else 鍒嗘敮鑷姩绂佺敤
+          sed -i 's/^CONFIG_HEADERS_INSTALL=y$/# CONFIG_HEADERS_INSTALL is not set/' "$D"
+          grep -q '^# CONFIG_HEADERS_INSTALL is not set' "$D" || \
+            echo '# CONFIG_HEADERS_INSTALL is not set' >> "$D"
+
+          # 3) USB 淇
           grep -q '^CONFIG_USB_DWC3_DUAL_ROLE=y' "$D" || \
             sed -i 's/^CONFIG_USB_DWC3=y$/CONFIG_USB_DWC3=y\nCONFIG_USB_DWC3_DUAL_ROLE=y/' "$D"
           for k in CONFIG_USB_ROLE_SWITCH CONFIG_USB_DWC3_QCOM CONFIG_TYPEC_MUX_GPIO \
@@ -71,32 +65,32 @@ jobs:
             grep -q "^$k=y" "$D" || echo "$k=y" >> "$D"
           done
 
-          # 3) WiFi锛氳姱鐗囩‘璁ゆ槸 QCA6490锛圥CIe cnss_pci锛夛紝寮€璋冭瘯鏃ュ織渚夸簬瀹氫綅鐐哥偣
+          # 4) WiFi QCA6490 + 璋冭瘯
           for k in CONFIG_QCA_CLD_WLAN CONFIG_CNSS2 CONFIG_CNSS2_QMI CONFIG_CNSS_ASYNC \
-                   CONFIG_CNSS_QCA6490 CONFIG_CNSS_GENL CONFIG_CNSS2_DEBUG \
-                   CONFIG_WLAN_FEATURE_11AX CONFIG_CFG80211 CONFIG_MAC80211; do
-            if grep -q "^$k=y" "$D"; then
-              :
-            elif grep -q "^# $k is not set" "$D"; then
+                   CONFIG_CNSS_QCA6490 CONFIG_CNSS_GENL CONFIG_CNSS2_DEBUG; do
+            if grep -q "^# $k is not set" "$D"; then
               sed -i "s/^# $k is not set/$k=y/" "$D"
-            else
+            elif ! grep -q "^$k=y" "$D"; then
               echo "$k=y" >> "$D"
             fi
           done
 
           echo "--- 鏈€缁堥厤缃?---"
-          grep -nE '^CONFIG_(KSU=|USB_DWC3|USB_ROLE_SWITCH|QCA_CLD_WLAN|CNSS)' "$D"
+          grep -nE '^(CONFIG_KSU=|#? ?CONFIG_HEADERS_INSTALL|CONFIG_USB_DWC3|CONFIG_CNSS|CONFIG_QCA_CLD)' "$D"
 
       - name: Build Image
         run: |
           export ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1
           make O=out venus_defconfig
+          echo "=== 纭 usr/include 涓嶅瓨鍦紙preinit 搴旇璺宠繃锛?=="
+          ls -d out/usr/include 2>/dev/null && echo "WARN: usr/include 浠嶅瓨鍦? || echo "OK: usr/include 涓嶅瓨鍦?
+          grep -E 'CONFIG_HEADERS_INSTALL' out/.config
           make O=out -j$(nproc) Image
           ls -lh out/arch/arm64/boot/Image
 
       - name: Upload Image
         uses: actions/upload-artifact@v4
         with:
-          name: Image-6.18-sukisu-wifi
+          name: Image-6.18-full
           path: out/arch/arm64/boot/Image
           if-no-files-found: error
