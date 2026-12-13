@@ -25,27 +25,23 @@ jobs:
           clang --version | head -1
           ld.lld --version | head -1
 
-      - name: Fix KernelSU uapi path
+      - name: Replace BakaSU with SukiSU Nova
         run: |
-          # drivers/kernelsu 鏄蒋閾炬寚鍚?KernelSU/kernel锛屼絾 uapi 鍦ㄥ厔寮熺洰褰?KernelSU/uapi
-          if [ -L drivers/kernelsu ]; then
-            rm -f drivers/kernelsu
-            mkdir -p drivers/kernelsu
-            cp -r KernelSU/kernel/. drivers/kernelsu/
-          fi
-          cp -r KernelSU/uapi drivers/kernelsu/uapi 2>/dev/null || true
-          # 把头文件铺到顶层，满足 core/*.c 的 #include "klog.h" 等同目录引用
-          cp -rn KernelSU/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
-          echo "--- header check ---"
-          ls drivers/kernelsu/ | grep -E '^(klog|arch|ksu|util)\.h$'
-          ls drivers/kernelsu/uapi/ | head -3
-          # BakaSU preinit 自检模块路径解析异常，非必需，直接移除（先删引用再删目录）
-          sed -i '/preinit/d' drivers/kernelsu/Kbuild 2>/dev/null || true
-          sed -i '/preinit/d' drivers/kernelsu/Makefile 2>/dev/null || true
-          rm -rf drivers/kernelsu/preinit
-          echo "--- preinit removed, Kbuild tail ---"
-          tail -4 drivers/kernelsu/Kbuild
-
+          set -e
+          # 作者仓库的 KernelSU 指向 BakaSU，换成 SukiSU Nova
+          rm -rf KernelSU drivers/kernelsu
+          git clone --depth=1 --branch main https://github.com/SukiSU-Nova/SukiSU-Nova.git /tmp/ssn
+          mkdir -p drivers/kernelsu
+          cp -r /tmp/ssn/kernel/. drivers/kernelsu/
+          cp -r /tmp/ssn/uapi drivers/kernelsu/uapi
+          # 头文件铺到顶层，满足 #include "klog.h" 等同目录引用
+          cp -rn /tmp/ssn/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
+          echo "--- 结构检查 ---"
+          ls drivers/kernelsu/ | head -12
+          echo "--- uapi ---"
+          ls drivers/kernelsu/uapi/ | head -6
+          echo "--- 顶层头 ---"
+          ls drivers/kernelsu/ | grep -E '^(klog|arch|ksu|util)\.h$' || echo "(头在 include/ 下)"
       - name: Apply USB fix + KSU builtin to defconfig
         run: |
           D=arch/arm64/configs/venus_defconfig
