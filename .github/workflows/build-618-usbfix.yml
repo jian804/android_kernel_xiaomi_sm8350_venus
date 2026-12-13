@@ -44,7 +44,10 @@ jobs:
           echo "--- QCA6490_PATH_PREFIX ---"
           grep -n 'QCA6490_PATH_PREFIX' drivers/net/wireless/cnss2/pci.c
 
-          # 2) 鍐呮牳鍚?dirty 鍚庤拷鍔?@ZXM
+          # 2) QMI 瓒呮椂 10 绉?-> 90 绉掞紙PCIe probe 27s + 鍥轰欢 28s 鎵嶅氨缁紝10s 蹇呯劧瓒呮椂 disconnect锛?          sed -i 's/CNSS_QMI_TIMEOUT_DEFAULT\s*10000/CNSS_QMI_TIMEOUT_DEFAULT 90000/' drivers/net/wireless/cnss2/main.c
+          grep -n 'CNSS_QMI_TIMEOUT_DEFAULT' drivers/net/wireless/cnss2/main.c
+
+          # 3) 鍐呮牳鍚?dirty 鍚庤拷鍔?@ZXM
           sed -i 's/-dirty/-dirty@ZXM/g' scripts/setlocalversion
           echo "--- setlocalversion dirty ---"
           grep -n 'dirty' scripts/setlocalversion | head -5
