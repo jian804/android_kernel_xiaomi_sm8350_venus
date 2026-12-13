@@ -36,6 +36,13 @@ jobs:
           cp -r /tmp/ssn/uapi drivers/kernelsu/uapi
           # 头文件铺到顶层，满足 #include "klog.h" 等同目录引用
           cp -rn /tmp/ssn/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
+          # preinit 的 runner.c 用相对路径 ../../drivers/kernelsu/... 解析失败，非必需，移除
+          # 注意顺序：先删 Kbuild/Makefile 引用，再删目录
+          sed -i '/preinit/d' drivers/kernelsu/Kbuild 2>/dev/null || true
+          sed -i '/preinit/d' drivers/kernelsu/Makefile 2>/dev/null || true
+          rm -rf drivers/kernelsu/preinit
+          echo "--- preinit removed ---"
+          grep -c preinit drivers/kernelsu/Kbuild 2>/dev/null || echo "0"
           echo "--- 结构检查 ---"
           ls drivers/kernelsu/ | head -12
           echo "--- uapi ---"
