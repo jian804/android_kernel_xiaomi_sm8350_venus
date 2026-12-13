@@ -1,4 +1,4 @@
-name: Build 6.18 SukiSU Nova (no WiFi debug)
+name: Build 6.18 ath11k (涓荤嚎 WiFi 姝ｉ亾)
 
 on:
   workflow_dispatch:
@@ -31,38 +31,41 @@ jobs:
             https://github.com/SukiSU-Nova/SukiSU-Nova/archive/refs/heads/main.tar.gz
           mkdir -p /tmp/ssn
           tar xzf /tmp/ssn.tar.gz -C /tmp/ssn --strip-components=1
-
           rm -rf KernelSU drivers/kernelsu
           mkdir -p drivers/kernelsu
           cp -r /tmp/ssn/kernel/. drivers/kernelsu/
           cp -r /tmp/ssn/uapi drivers/kernelsu/uapi
           cp -rn /tmp/ssn/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
 
-          echo "--- SukiSU Nova 缁撴瀯 ---"
-          ls drivers/kernelsu/ | head -10
-          ls drivers/kernelsu/uapi/ | head -5
-
-      - name: Patch defconfig (KSU=y + skip preinit + USB, NO WiFi change)
+      - name: Patch defconfig (KSU + USB + 鍒?ath11k)
         run: |
           D=arch/arm64/configs/venus_defconfig
 
           # root
           sed -i 's/^CONFIG_KSU=m$/CONFIG_KSU=y/' "$D"
-
           # skip preinit
           sed -i 's/^CONFIG_HEADERS_INSTALL=y$/# CONFIG_HEADERS_INSTALL is not set/' "$D"
-          grep -q '^# CONFIG_HEADERS_INSTALL is not set' "$D" || \
-            echo '# CONFIG_HEADERS_INSTALL is not set' >> "$D"
-
-          # USB 涓変欢濂?          grep -q '^CONFIG_USB_DWC3_DUAL_ROLE=y' "$D" || \
+          # USB
+          grep -q '^CONFIG_USB_DWC3_DUAL_ROLE=y' "$D" || \
             sed -i 's/^CONFIG_USB_DWC3=y$/CONFIG_USB_DWC3=y\nCONFIG_USB_DWC3_DUAL_ROLE=y/' "$D"
           for k in CONFIG_USB_ROLE_SWITCH CONFIG_USB_DWC3_QCOM CONFIG_TYPEC_MUX_GPIO \
                    CONFIG_PHY_QCOM_QUSB2 CONFIG_PHY_QCOM_QMP; do
             grep -q "^$k=y" "$D" || echo "$k=y" >> "$D"
           done
 
-          echo "--- 鏈€缁堥厤缃紙娉ㄦ剰锛氭棤 CNSS2_DEBUG锛?--"
-          grep -nE '^(CONFIG_KSU=|#? ?CONFIG_HEADERS_INSTALL|CONFIG_USB_DWC3|CONFIG_USB_ROLE_SWITCH|CONFIG_CNSS)' "$D"
+          # WiFi: 鍏?vendor qcacld/cnss2锛屽紑涓荤嚎 ath11k
+          sed -i 's/^CONFIG_QCA_CLD_WLAN=y$/# CONFIG_QCA_CLD_WLAN is not set/' "$D"
+          sed -i 's/^CONFIG_CNSS2=y$/# CONFIG_CNSS2 is not set/' "$D"
+          for k in CONFIG_ATH11K CONFIG_ATH11K_PCI CONFIG_ATH11K_AHB CONFIG_ATH11K_DEBUG; do
+            if grep -q "^# $k is not set" "$D"; then
+              sed -i "s/^# $k is not set/$k=m/" "$D"
+            elif ! grep -q "^$k" "$D"; then
+              echo "$k=m" >> "$D"
+            fi
+          done
+
+          echo "--- WiFi 鐩稿叧鏈€缁堥厤缃?---"
+          grep -nE '^#? ?CONFIG_(QCA_CLD_WLAN|CNSS2|ATH11K)' "$D"
 
       - name: Build Image
         run: |
@@ -74,6 +77,6 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: Image-618-ssn
+          name: Image-618-ath11k
           path: out/arch/arm64/boot/Image
           if-no-files-found: error
