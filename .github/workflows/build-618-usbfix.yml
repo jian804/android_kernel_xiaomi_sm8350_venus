@@ -1,4 +1,4 @@
-name: Build venus 6.18 kernel with USB fix
+name: Build venus 6.18 kernel with USB fix and KSU
 
 on:
   workflow_dispatch:
@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 180
 
     steps:
       - name: Checkout
@@ -25,46 +25,56 @@ jobs:
           clang --version | head -1
           ld.lld --version | head -1
 
-      - name: Apply USB fix to defconfig
+      - name: Fix KernelSU uapi path
+        run: |
+          # drivers/kernelsu 鏄蒋閾炬寚鍚?KernelSU/kernel锛屼絾 uapi 鍦ㄥ厔寮熺洰褰?KernelSU/uapi
+          if [ -L drivers/kernelsu ]; then
+            rm -f drivers/kernelsu
+            mkdir -p drivers/kernelsu
+            cp -r KernelSU/kernel/. drivers/kernelsu/
+          fi
+          cp -r KernelSU/uapi drivers/kernelsu/uapi 2>/dev/null || true
+          echo "--- uapi check ---"
+          ls drivers/kernelsu/uapi/ | head -6
+
+      - name: Apply USB fix + KSU builtin to defconfig
         run: |
           D=arch/arm64/configs/venus_defconfig
-          # 涓変欢濂楋細dwc3 鍙岃鑹?/ 瑙掕壊鍒囨崲 / QCOM 鐗堟帶鍒跺櫒
+          # KSU 浠庢ā鍧楁敼鍐呭缓
           sed -i 's/^CONFIG_KSU=m$/CONFIG_KSU=y/' "$D"
-          grep -q '^CONFIG_USB_DWC3_DUAL_ROLE=y' "$D" || \
+          # USB 涓変欢濂?          grep -q '^CONFIG_USB_DWC3_DUAL_ROLE=y' "$D" || \
             sed -i 's/^CONFIG_USB_DWC3=y$/CONFIG_USB_DWC3=y\nCONFIG_USB_DWC3_DUAL_ROLE=y/' "$D"
           for k in CONFIG_USB_ROLE_SWITCH CONFIG_USB_DWC3_QCOM CONFIG_TYPEC_MUX_GPIO CONFIG_PHY_QCOM_QUSB2 CONFIG_PHY_QCOM_QMP; do
             grep -q "^$k=y" "$D" || echo "$k=y" >> "$D"
           done
-          echo "--- USB configs ---"
-          grep -nE '^CONFIG_(USB_DWC3|USB_ROLE_SWITCH|TYPEC_MUX|PHY_QCOM_QUSB2|PHY_QCOM_QMP)' "$D"
+          echo "--- patched configs ---"
+          grep -nE '^CONFIG_(KSU=|USB_DWC3|USB_ROLE_SWITCH|TYPEC_MUX|PHY_QCOM_QUSB2|PHY_QCOM_QMP)' "$D"
 
-      - name: Build Image
+      - name: Build Image and modules
         run: |
           export ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1
           make O=out venus_defconfig
-          make O=out -j$(nproc) Image modules
+          make O=out -j$(nproc) Image
+          echo "=== Image done ==="
           ls -lh out/arch/arm64/boot/Image
 
       - name: Package AnyKernel3
         run: |
           mkdir -p ak3
-          if [ -d anykernel3 ]; then
-            cp -r anykernel3/* ak3/ 2>/dev/null || true
-          fi
           gzip -9 -c out/arch/arm64/boot/Image > ak3/Image.gz
           ls -lh ak3/
-          cd ak3 && zip -r9 ../venus-6.18-usbfix.zip . || true
+          cd ak3 && zip -r9 ../venus-6.18-usbfix-ksu.zip . || true
 
       - name: Upload Image
         uses: actions/upload-artifact@v4
         with:
-          name: Image-6.18-usbfix
+          name: Image-6.18-usbfix-ksu
           path: out/arch/arm64/boot/Image
           if-no-files-found: error
 
       - name: Upload AnyKernel3
         uses: actions/upload-artifact@v4
         with:
-          name: AnyKernel3-6.18-usbfix
-          path: venus-6.18-usbfix.zip
+          name: AnyKernel3-6.18-usbfix-ksu
+          path: venus-6.18-usbfix-ksu.zip
           if-no-files-found: warn
