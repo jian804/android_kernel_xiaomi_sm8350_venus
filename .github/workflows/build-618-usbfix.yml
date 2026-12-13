@@ -1,4 +1,4 @@
-name: Build venus 6.18 with USB fix and SukiSU Nova
+name: Build venus 6.18 with USB fix + SukiSU Nova + WiFi debug
 
 on:
   workflow_dispatch:
@@ -31,51 +31,61 @@ jobs:
             https://github.com/SukiSU-Nova/SukiSU-Nova/archive/refs/heads/main.tar.gz
           mkdir -p /tmp/ssn
           tar xzf /tmp/ssn.tar.gz -C /tmp/ssn --strip-components=1
-          echo "--- 下载结果 ---"
-          ls /tmp/ssn/ | head -8
-          ls /tmp/ssn/kernel/ | head -8
+          echo "--- SukiSU Nova 涓嬭浇鎴愬姛 ---"
+          ls /tmp/ssn/kernel/ | head -6
 
           rm -rf KernelSU drivers/kernelsu
           mkdir -p drivers/kernelsu
-
-          # 澶嶅埗 kernel 婧愮爜锛屼絾鎺掗櫎 runner锛坮unner.c 鐨?include 璺緞鍦ㄦ鍐呮牳鏍戜笂瑙ｆ瀽涓嶄簡锛?          cp -r /tmp/ssn/kernel/. drivers/kernelsu/
-          rm -rf drivers/kernelsu/preinit/runner
+          cp -r /tmp/ssn/kernel/. drivers/kernelsu/
+          # preinit runner 鍦ㄨ繖妫垫爲涓?include 璺緞瑙ｆ瀽涓嶄簡锛屽垹鎺夊畠鍜屼緷璧?          rm -rf drivers/kernelsu/preinit/runner
           rm -f  drivers/kernelsu/preinit/blob.S
-
-          # uapi 澶达紙#include "uapi/xxx.h" 闇€瑕侊級
           cp -r /tmp/ssn/uapi drivers/kernelsu/uapi
-          # include/ 閾哄埌椤跺眰锛?include "klog.h" 绛夐渶瑕侊級
           cp -rn /tmp/ssn/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
 
-          # 娓呮帀 Kbuild 閲屽 blob.o / runner.elf 鐨勫紩鐢紙淇濈暀鍏朵粬鎵€鏈夎鍒欙級
           K=drivers/kernelsu/Kbuild
           sed -i '/kernelsu-objs += preinit\/blob\.o/d' "$K"
-          sed -i '/KSU_RUNNER_CFLAGS/d'              "$K"
-          sed -i '/KSU_RUNNER_LDFLAGS/d'             "$K"
-          sed -i '/quiet_cmd_ksu_runner/d'           "$K"
-          sed -i '/cmd_ksu_runner/d'                 "$K"
-          sed -i '/ksu_runner)/d'                    "$K"
-          sed -i '/preinit\/runner\.elf/d'           "$K"
-          sed -i '/KSU_PREINIT_RUNNER_BIN/d'         "$K"
+          sed -i '/KSU_RUNNER_CFLAGS/d'  "$K"
+          sed -i '/KSU_RUNNER_LDFLAGS/d' "$K"
+          sed -i '/quiet_cmd_ksu_runner/d' "$K"
+          sed -i '/cmd_ksu_runner/d'     "$K"
+          sed -i '/ksu_runner)/d'        "$K"
+          sed -i '/preinit\/runner\.elf/d' "$K"
+          sed -i '/KSU_PREINIT_RUNNER_BIN/d' "$K"
 
-          echo "--- preinit 鐩綍 ---"
+          echo "--- 鏍￠獙 ---"
           ls drivers/kernelsu/preinit/
-          echo "--- Kbuild 閲屽墿浣?preinit 寮曠敤 ---"
-          grep -n 'preinit' "$K" || echo "(鏃?"
-          echo "--- 鍏抽敭澶?---"
-          ls drivers/kernelsu/ | grep -E '^(klog|arch|util)\.h$'
+          grep -n 'preinit' "$K" || echo "(Kbuild 閲屽凡鏃?preinit 娈嬬暀)"
 
-      - name: Patch defconfig (USB + KSU builtin)
+      - name: Patch defconfig
         run: |
           D=arch/arm64/configs/venus_defconfig
+
+          # 1) KSU 鍐呭缓
           sed -i 's/^CONFIG_KSU=m$/CONFIG_KSU=y/' "$D"
+
+          # 2) USB 淇
           grep -q '^CONFIG_USB_DWC3_DUAL_ROLE=y' "$D" || \
             sed -i 's/^CONFIG_USB_DWC3=y$/CONFIG_USB_DWC3=y\nCONFIG_USB_DWC3_DUAL_ROLE=y/' "$D"
           for k in CONFIG_USB_ROLE_SWITCH CONFIG_USB_DWC3_QCOM CONFIG_TYPEC_MUX_GPIO \
                    CONFIG_PHY_QCOM_QUSB2 CONFIG_PHY_QCOM_QMP; do
             grep -q "^$k=y" "$D" || echo "$k=y" >> "$D"
           done
-          grep -nE '^CONFIG_(KSU=|USB_DWC3|USB_ROLE_SWITCH)' "$D"
+
+          # 3) WiFi锛氳姱鐗囩‘璁ゆ槸 QCA6490锛圥CIe cnss_pci锛夛紝寮€璋冭瘯鏃ュ織渚夸簬瀹氫綅鐐哥偣
+          for k in CONFIG_QCA_CLD_WLAN CONFIG_CNSS2 CONFIG_CNSS2_QMI CONFIG_CNSS_ASYNC \
+                   CONFIG_CNSS_QCA6490 CONFIG_CNSS_GENL CONFIG_CNSS2_DEBUG \
+                   CONFIG_WLAN_FEATURE_11AX CONFIG_CFG80211 CONFIG_MAC80211; do
+            if grep -q "^$k=y" "$D"; then
+              :
+            elif grep -q "^# $k is not set" "$D"; then
+              sed -i "s/^# $k is not set/$k=y/" "$D"
+            else
+              echo "$k=y" >> "$D"
+            fi
+          done
+
+          echo "--- 鏈€缁堥厤缃?---"
+          grep -nE '^CONFIG_(KSU=|USB_DWC3|USB_ROLE_SWITCH|QCA_CLD_WLAN|CNSS)' "$D"
 
       - name: Build Image
         run: |
@@ -84,22 +94,9 @@ jobs:
           make O=out -j$(nproc) Image
           ls -lh out/arch/arm64/boot/Image
 
-      - name: Package
-        run: |
-          mkdir -p ak3
-          gzip -9 -c out/arch/arm64/boot/Image > ak3/Image.gz
-          cd ak3 && zip -r9 ../venus-6.18-sukisu.zip . || true
-
       - name: Upload Image
         uses: actions/upload-artifact@v4
         with:
-          name: Image-6.18-sukisu
+          name: Image-6.18-sukisu-wifi
           path: out/arch/arm64/boot/Image
           if-no-files-found: error
-
-      - name: Upload AnyKernel3
-        uses: actions/upload-artifact@v4
-        with:
-          name: AnyKernel3-6.18-sukisu
-          path: venus-6.18-sukisu.zip
-          if-no-files-found: warn
