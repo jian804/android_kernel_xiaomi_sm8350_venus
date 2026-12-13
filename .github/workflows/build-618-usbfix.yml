@@ -56,7 +56,8 @@ jobs:
           sed -i 's|\tint ret = mhi_async_power_up(mhi_cntrl);|\tmhi_perform_soc_reset(mhi_cntrl);\n\tint ret = mhi_async_power_up(mhi_cntrl);|' drivers/bus/mhi/host/pm.c
           # 5) 绂佺敤 M2 杞崲锛堣澶囧お蹇繘 M2 瀵艰嚧 QMI 鎻℃墜澶辫触锛屽厛楠岃瘉鎬х鐢級
           sed -i 's|state = mhi_tryset_pm_state(mhi_cntrl, MHI_PM_M2);|state = mhi_tryset_pm_state(mhi_cntrl, MHI_PM_M0);|' drivers/bus/mhi/host/pm.c
-          grep -n 'mhi_perform_soc_reset\|mhi_tryset_pm_state(mhi_cntrl, MHI_PM_M0)' drivers/bus/mhi/host/pm.c drivers/bus/mhi/host/boot.c drivers/bus/mhi/host/internal.h
+          sed -i 's|mhi_set_mhi_state(mhi_cntrl, MHI_STATE_M2);|mhi_set_mhi_state(mhi_cntrl, MHI_STATE_M0);|' drivers/bus/mhi/host/pm.c
+          grep -n 'mhi_perform_soc_reset\|MHI_PM_M0)\|MHI_STATE_M0)' drivers/bus/mhi/host/pm.c drivers/bus/mhi/host/boot.c drivers/bus/mhi/host/internal.h
 
       - name: Patch defconfig
         run: |
