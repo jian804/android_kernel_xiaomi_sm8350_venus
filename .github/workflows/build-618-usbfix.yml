@@ -34,8 +34,11 @@ jobs:
             cp -r KernelSU/kernel/. drivers/kernelsu/
           fi
           cp -r KernelSU/uapi drivers/kernelsu/uapi 2>/dev/null || true
-          echo "--- uapi check ---"
-          ls drivers/kernelsu/uapi/ | head -6
+          # 把头文件铺到顶层，满足 core/*.c 的 #include "klog.h" 等同目录引用
+          cp -rn KernelSU/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
+          echo "--- header check ---"
+          ls drivers/kernelsu/ | grep -E '^(klog|arch|ksu|util)\.h$'
+          ls drivers/kernelsu/uapi/ | head -3
 
       - name: Apply USB fix + KSU builtin to defconfig
         run: |
