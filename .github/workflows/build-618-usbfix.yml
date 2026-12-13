@@ -51,20 +51,9 @@ jobs:
           sed -i 's/-dirty/-dirty@ZXM/g' scripts/setlocalversion
 
           # 4) MHI SOC reset锛氳蒋閲嶅惎鍚庡浐浠?DDR 娈嬬暀锛宲ower up 鍓嶅啓 SOC_RESET_REQ 澶嶄綅
-          #    锛坴endor MHI 鏈?mhi_perform_soc_reset锛屼富绾?MHI 缂猴紝瀵艰嚧鍐峰惎鍔ㄥ浐浠?boot 澶辫触锛?          cat >> drivers/bus/mhi/host/boot.c <<'MHIEOF'
-
-void mhi_perform_soc_reset(struct mhi_controller *mhi_cntrl)
-{
-	mhi_write_reg(mhi_cntrl, mhi_cntrl->regs,
-		      SOC_RESET_REQ_OFFSET, SOC_RESET_REQ);
-}
-MHIEOF
-          cat >> drivers/bus/mhi/host/internal.h <<'MHIEOF'
-
-void mhi_perform_soc_reset(struct mhi_controller *mhi_cntrl);
-MHIEOF
+          printf '\nvoid mhi_perform_soc_reset(struct mhi_controller *mhi_cntrl)\n{\n\tmhi_write_reg(mhi_cntrl, mhi_cntrl->regs, SOC_RESET_REQ_OFFSET, SOC_RESET_REQ);\n}\n' >> drivers/bus/mhi/host/boot.c
+          printf '\nvoid mhi_perform_soc_reset(struct mhi_controller *mhi_cntrl);\n' >> drivers/bus/mhi/host/internal.h
           sed -i 's|\tint ret = mhi_async_power_up(mhi_cntrl);|\tmhi_perform_soc_reset(mhi_cntrl);\n\tint ret = mhi_async_power_up(mhi_cntrl);|' drivers/bus/mhi/host/pm.c
-          echo "--- MHI SOC reset 琛ヤ竵 ---"
           grep -n 'mhi_perform_soc_reset' drivers/bus/mhi/host/pm.c drivers/bus/mhi/host/boot.c drivers/bus/mhi/host/internal.h
 
       - name: Patch defconfig
