@@ -41,8 +41,8 @@ jobs:
         run: |
           # 1) 鍥轰欢鍚嶅幓鎺?qca6490/ 鍓嶇紑锛岄伩鍏嶅姞杞藉欢杩?7 绉掑鑷?QMI 瓒呮椂
           sed -i 's|#define QCA6490_PATH_PREFIX\s*"qca6490/"|#define QCA6490_PATH_PREFIX ""|' drivers/net/wireless/cnss2/pci.c
-          # 1b) m3.bin 鍔犺浇鏀?direct锛坴endor 鏃?m3.bin锛宻ysfs fallback 鎸傝捣瀵艰嚧鍥轰欢 boot 涓柇 QMI 鏂紑锛?          sed -i 's|firmware_request_nowarn(&fw_entry, filename,|firmware_request_direct(&fw_entry, filename,|' drivers/net/wireless/cnss2/pci.c
-          grep -n 'QCA6490_PATH_PREFIX\|firmware_request_.*fw_entry' drivers/net/wireless/cnss2/pci.c
+          # 1b) m3.bin 鍔犺浇鏀?direct锛坴endor 鏃?m3.bin锛宻ysfs fallback 鎸傝捣瀵艰嚧鍥轰欢 boot 涓柇 QMI 鏂紑锛?          sed -i 's/firmware_request_nowarn/firmware_request_direct/' drivers/net/wireless/cnss2/pci.c
+          grep -n 'QCA6490_PATH_PREFIX\|firmware_request' drivers/net/wireless/cnss2/pci.c
 
           # 2) QMI 瓒呮椂 10 绉?-> 90 绉掞紙PCIe probe 27s + 鍥轰欢 28s 鎵嶅氨缁紝10s 蹇呯劧瓒呮椂 disconnect锛?          sed -i 's/CNSS_QMI_TIMEOUT_DEFAULT\s*10000/CNSS_QMI_TIMEOUT_DEFAULT 90000/' drivers/net/wireless/cnss2/main.c
           grep -n 'CNSS_QMI_TIMEOUT_DEFAULT' drivers/net/wireless/cnss2/main.c
