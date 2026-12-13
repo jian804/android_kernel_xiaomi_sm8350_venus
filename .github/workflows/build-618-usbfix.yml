@@ -27,7 +27,13 @@ jobs:
       - name: Install SukiSU Nova kernel
         run: |
           set -e
-          git clone --depth=1 --branch main https://github.com/SukiSU-Nova/SukiSU-Nova.git /tmp/ssn
+          curl -fsSL --retry 3 -o /tmp/ssn.tar.gz \
+            https://github.com/SukiSU-Nova/SukiSU-Nova/archive/refs/heads/main.tar.gz
+          mkdir -p /tmp/ssn
+          tar xzf /tmp/ssn.tar.gz -C /tmp/ssn --strip-components=1
+          echo "--- 下载结果 ---"
+          ls /tmp/ssn/ | head -8
+          ls /tmp/ssn/kernel/ | head -8
 
           rm -rf KernelSU drivers/kernelsu
           mkdir -p drivers/kernelsu
