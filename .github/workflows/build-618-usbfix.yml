@@ -48,6 +48,9 @@ jobs:
       - name: Patch defconfig (KSU + USB, 淇濇寔 qcacld)
         run: |
           D=arch/arm64/configs/venus_defconfig
+          # 内核名 dirty -> zxm
+          sed -i 's/^CONFIG_LOCALVERSION=.*/CONFIG_LOCALVERSION="-venus-bsp618-zxm"/' "$D"
+          sed -i 's/^CONFIG_LOCALVERSION_AUTO=y/# CONFIG_LOCALVERSION_AUTO is not set/' "$D"
           sed -i 's/^CONFIG_KSU=m$/CONFIG_KSU=y/' "$D"
           sed -i 's/^CONFIG_HEADERS_INSTALL=y$/# CONFIG_HEADERS_INSTALL is not set/' "$D"
           grep -q '^# CONFIG_HEADERS_INSTALL is not set' "$D" || \
