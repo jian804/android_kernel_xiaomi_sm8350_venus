@@ -1,4 +1,4 @@
-name: Build venus 6.18 kernel with USB fix and KSU
+name: Build venus 6.18 with USB fix and SukiSU Nova
 
 on:
   workflow_dispatch:
@@ -23,70 +23,77 @@ jobs:
             clang lld llvm bc bison flex libssl-dev libelf-dev \
             cpio kmod rsync zip unzip git ca-certificates
           clang --version | head -1
-          ld.lld --version | head -1
 
-      - name: Replace BakaSU with SukiSU Nova
+      - name: Install SukiSU Nova kernel
         run: |
           set -e
-          # 作者仓库的 KernelSU 指向 BakaSU，换成 SukiSU Nova
-          rm -rf KernelSU drivers/kernelsu
           git clone --depth=1 --branch main https://github.com/SukiSU-Nova/SukiSU-Nova.git /tmp/ssn
+
+          rm -rf KernelSU drivers/kernelsu
           mkdir -p drivers/kernelsu
-          cp -r /tmp/ssn/kernel/. drivers/kernelsu/
+
+          # 澶嶅埗 kernel 婧愮爜锛屼絾鎺掗櫎 runner锛坮unner.c 鐨?include 璺緞鍦ㄦ鍐呮牳鏍戜笂瑙ｆ瀽涓嶄簡锛?          cp -r /tmp/ssn/kernel/. drivers/kernelsu/
+          rm -rf drivers/kernelsu/preinit/runner
+          rm -f  drivers/kernelsu/preinit/blob.S
+
+          # uapi 澶达紙#include "uapi/xxx.h" 闇€瑕侊級
           cp -r /tmp/ssn/uapi drivers/kernelsu/uapi
-          # 头文件铺到顶层，满足 #include "klog.h" 等同目录引用
+          # include/ 閾哄埌椤跺眰锛?include "klog.h" 绛夐渶瑕侊級
           cp -rn /tmp/ssn/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
-          # preinit 的 runner.c 用相对路径 ../../drivers/kernelsu/... 解析失败，非必需，移除
-          # 注意顺序：先删 Kbuild/Makefile 引用，再删目录
-          sed -i '/^obj.*preinit/d' drivers/kernelsu/Kbuild 2>/dev/null || true
-          sed -i '/^obj.*preinit/d' drivers/kernelsu/Makefile 2>/dev/null || true
-          rm -rf drivers/kernelsu/preinit
-          echo "--- preinit removed ---"
-          grep -c preinit drivers/kernelsu/Kbuild 2>/dev/null || echo "0"
-          echo "--- 结构检查 ---"
-          ls drivers/kernelsu/ | head -12
-          echo "--- uapi ---"
-          ls drivers/kernelsu/uapi/ | head -6
-          echo "--- 顶层头 ---"
-          ls drivers/kernelsu/ | grep -E '^(klog|arch|ksu|util)\.h$' || echo "(头在 include/ 下)"
-      - name: Apply USB fix + KSU builtin to defconfig
+
+          # 娓呮帀 Kbuild 閲屽 blob.o / runner.elf 鐨勫紩鐢紙淇濈暀鍏朵粬鎵€鏈夎鍒欙級
+          K=drivers/kernelsu/Kbuild
+          sed -i '/kernelsu-objs += preinit\/blob\.o/d' "$K"
+          sed -i '/KSU_RUNNER_CFLAGS/d'              "$K"
+          sed -i '/KSU_RUNNER_LDFLAGS/d'             "$K"
+          sed -i '/quiet_cmd_ksu_runner/d'           "$K"
+          sed -i '/cmd_ksu_runner/d'                 "$K"
+          sed -i '/ksu_runner)/d'                    "$K"
+          sed -i '/preinit\/runner\.elf/d'           "$K"
+          sed -i '/KSU_PREINIT_RUNNER_BIN/d'         "$K"
+
+          echo "--- preinit 鐩綍 ---"
+          ls drivers/kernelsu/preinit/
+          echo "--- Kbuild 閲屽墿浣?preinit 寮曠敤 ---"
+          grep -n 'preinit' "$K" || echo "(鏃?"
+          echo "--- 鍏抽敭澶?---"
+          ls drivers/kernelsu/ | grep -E '^(klog|arch|util)\.h$'
+
+      - name: Patch defconfig (USB + KSU builtin)
         run: |
           D=arch/arm64/configs/venus_defconfig
-          # KSU 浠庢ā鍧楁敼鍐呭缓
           sed -i 's/^CONFIG_KSU=m$/CONFIG_KSU=y/' "$D"
-          # USB 涓変欢濂?          grep -q '^CONFIG_USB_DWC3_DUAL_ROLE=y' "$D" || \
+          grep -q '^CONFIG_USB_DWC3_DUAL_ROLE=y' "$D" || \
             sed -i 's/^CONFIG_USB_DWC3=y$/CONFIG_USB_DWC3=y\nCONFIG_USB_DWC3_DUAL_ROLE=y/' "$D"
-          for k in CONFIG_USB_ROLE_SWITCH CONFIG_USB_DWC3_QCOM CONFIG_TYPEC_MUX_GPIO CONFIG_PHY_QCOM_QUSB2 CONFIG_PHY_QCOM_QMP; do
+          for k in CONFIG_USB_ROLE_SWITCH CONFIG_USB_DWC3_QCOM CONFIG_TYPEC_MUX_GPIO \
+                   CONFIG_PHY_QCOM_QUSB2 CONFIG_PHY_QCOM_QMP; do
             grep -q "^$k=y" "$D" || echo "$k=y" >> "$D"
           done
-          echo "--- patched configs ---"
-          grep -nE '^CONFIG_(KSU=|USB_DWC3|USB_ROLE_SWITCH|TYPEC_MUX|PHY_QCOM_QUSB2|PHY_QCOM_QMP)' "$D"
+          grep -nE '^CONFIG_(KSU=|USB_DWC3|USB_ROLE_SWITCH)' "$D"
 
-      - name: Build Image and modules
+      - name: Build Image
         run: |
           export ARCH=arm64 CC=clang LLVM=1 LLVM_IAS=1
           make O=out venus_defconfig
           make O=out -j$(nproc) Image
-          echo "=== Image done ==="
           ls -lh out/arch/arm64/boot/Image
 
-      - name: Package AnyKernel3
+      - name: Package
         run: |
           mkdir -p ak3
           gzip -9 -c out/arch/arm64/boot/Image > ak3/Image.gz
-          ls -lh ak3/
-          cd ak3 && zip -r9 ../venus-6.18-usbfix-ksu.zip . || true
+          cd ak3 && zip -r9 ../venus-6.18-sukisu.zip . || true
 
       - name: Upload Image
         uses: actions/upload-artifact@v4
         with:
-          name: Image-6.18-usbfix-ksu
+          name: Image-6.18-sukisu
           path: out/arch/arm64/boot/Image
           if-no-files-found: error
 
       - name: Upload AnyKernel3
         uses: actions/upload-artifact@v4
         with:
-          name: AnyKernel3-6.18-usbfix-ksu
-          path: venus-6.18-usbfix-ksu.zip
+          name: AnyKernel3-6.18-sukisu
+          path: venus-6.18-sukisu.zip
           if-no-files-found: warn
