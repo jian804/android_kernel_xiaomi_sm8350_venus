@@ -43,6 +43,8 @@ jobs:
           sed -i 's/firmware_request_nowarn/request_firmware_direct/' drivers/net/wireless/cnss2/pci.c
           sed -i '/Failed to load M3 image/{n;s/return ret;/return 0;/}' drivers/net/wireless/cnss2/pci.c
           sed -i 's|#define HDD_WLAN_START_WAIT_TIME (CDS_WMA_TIMEOUT + 5000)|#define HDD_WLAN_START_WAIT_TIME ((CDS_WMA_TIMEOUT + 5000) * 20)|' drivers/staging/qcacld-3.0/core/hdd/src/wlan_hdd_main.c
+          sed -i 's@pm_runtime_allow(&pdev->dev);@pm_runtime_forbid(\&pdev->dev);@' drivers/bus/mhi/host/pci_generic.c
+          sed -i 's@pm_runtime_set_autosuspend_delay(&pdev->dev, 2000);@pm_runtime_set_autosuspend_delay(\&pdev->dev, -1);@' drivers/bus/mhi/host/pci_generic.c
           sed -i 's/CNSS_QMI_TIMEOUT_DEFAULT\s*10000/CNSS_QMI_TIMEOUT_DEFAULT 90000/' drivers/net/wireless/cnss2/main.c
           sed -i 's/-dirty/-dirty@ZXM/g' scripts/setlocalversion
           printf '\nvoid mhi_perform_soc_reset(struct mhi_controller *mhi_cntrl)\n{\n\tmhi_write_reg(mhi_cntrl, mhi_cntrl->regs, SOC_RESET_REQ_OFFSET, SOC_RESET_REQ);\n}\n' >> drivers/bus/mhi/host/boot.c
