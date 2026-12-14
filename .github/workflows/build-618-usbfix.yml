@@ -41,6 +41,7 @@ jobs:
         run: |
           sed -i 's|#define QCA6490_PATH_PREFIX\s*"qca6490/"|#define QCA6490_PATH_PREFIX ""|' drivers/net/wireless/cnss2/pci.c
           sed -i 's/firmware_request_nowarn/request_firmware_direct/' drivers/net/wireless/cnss2/pci.c
+          sed -i 's@struct cnss_fw_mem \*m3_mem = &plat_priv->m3_mem;@return 0;\n\tstruct cnss_fw_mem *m3_mem = \&plat_priv->m3_mem;@' drivers/net/wireless/cnss2/pci.c
           sed -i 's/CNSS_QMI_TIMEOUT_DEFAULT\s*10000/CNSS_QMI_TIMEOUT_DEFAULT 90000/' drivers/net/wireless/cnss2/main.c
           sed -i 's/-dirty/-dirty@ZXM/g' scripts/setlocalversion
           printf '\nvoid mhi_perform_soc_reset(struct mhi_controller *mhi_cntrl)\n{\n\tmhi_write_reg(mhi_cntrl, mhi_cntrl->regs, SOC_RESET_REQ_OFFSET, SOC_RESET_REQ);\n}\n' >> drivers/bus/mhi/host/boot.c
