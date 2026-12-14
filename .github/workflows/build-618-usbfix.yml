@@ -1,4 +1,4 @@
-name: Build 6.18 wififix zxm
+name: Build 6.18 wififix
 
 on:
   workflow_dispatch:
@@ -37,24 +37,17 @@ jobs:
           cp -r /tmp/ssn/uapi drivers/kernelsu/uapi
           cp -rn /tmp/ssn/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
 
-      - name: Fix firmware path and version suffix
+      - name: Fix firmware path and version
         run: |
-          # 1) 鍥轰欢鍚嶅幓鎺?qca6490/ 鍓嶇紑锛岄伩鍏嶅姞杞藉欢杩?7 绉掑鑷?QMI 瓒呮椂
           sed -i 's|#define QCA6490_PATH_PREFIX\s*"qca6490/"|#define QCA6490_PATH_PREFIX ""|' drivers/net/wireless/cnss2/pci.c
-          # 1b) m3.bin 鍔犺浇鏀?direct锛坴endor 鏃?m3.bin锛宻ysfs fallback 鎸傝捣瀵艰嚧鍥轰欢 boot 涓柇 QMI 鏂紑锛?          sed -i 's/firmware_request_nowarn/firmware_request_direct/' drivers/net/wireless/cnss2/pci.c
-          grep -n 'QCA6490_PATH_PREFIX\|firmware_request' drivers/net/wireless/cnss2/pci.c
-
-          # 2) QMI 瓒呮椂 10 绉?-> 90 绉掞紙PCIe probe 27s + 鍥轰欢 28s 鎵嶅氨缁紝10s 蹇呯劧瓒呮椂 disconnect锛?          sed -i 's/CNSS_QMI_TIMEOUT_DEFAULT\s*10000/CNSS_QMI_TIMEOUT_DEFAULT 90000/' drivers/net/wireless/cnss2/main.c
-          grep -n 'CNSS_QMI_TIMEOUT_DEFAULT' drivers/net/wireless/cnss2/main.c
-
-          # 3) 鍐呮牳鍚?dirty 鍚庤拷鍔?@ZXM
+          sed -i 's/firmware_request_nowarn/firmware_request_direct/' drivers/net/wireless/cnss2/pci.c
+          sed -i 's/CNSS_QMI_TIMEOUT_DEFAULT\s*10000/CNSS_QMI_TIMEOUT_DEFAULT 90000/' drivers/net/wireless/cnss2/main.c
           sed -i 's/-dirty/-dirty@ZXM/g' scripts/setlocalversion
-
-          # 4) MHI SOC reset锛氳蒋閲嶅惎鍚庡浐浠?DDR 娈嬬暀锛宲ower up 鍓嶅啓 SOC_RESET_REQ 澶嶄綅
           printf '\nvoid mhi_perform_soc_reset(struct mhi_controller *mhi_cntrl)\n{\n\tmhi_write_reg(mhi_cntrl, mhi_cntrl->regs, SOC_RESET_REQ_OFFSET, SOC_RESET_REQ);\n}\n' >> drivers/bus/mhi/host/boot.c
           printf '\nvoid mhi_perform_soc_reset(struct mhi_controller *mhi_cntrl);\n' >> drivers/bus/mhi/host/internal.h
           sed -i 's|\tint ret = mhi_async_power_up(mhi_cntrl);|\tmhi_perform_soc_reset(mhi_cntrl);\n\tint ret = mhi_async_power_up(mhi_cntrl);|' drivers/bus/mhi/host/pm.c
-          grep -n 'mhi_perform_soc_reset\|firmware_request' drivers/bus/mhi/host/pm.c drivers/bus/mhi/host/boot.c drivers/bus/mhi/host/internal.h drivers/net/wireless/cnss2/pci.c
+          echo "--- verify ---"
+          grep -n 'QCA6490_PATH_PREFIX\|firmware_request_direct\|CNSS_QMI_TIMEOUT_DEFAULT\|mhi_perform_soc_reset' drivers/net/wireless/cnss2/pci.c drivers/net/wireless/cnss2/main.c drivers/bus/mhi/host/pm.c drivers/bus/mhi/host/boot.c drivers/bus/mhi/host/internal.h
 
       - name: Patch defconfig
         run: |
@@ -81,6 +74,6 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: Image-618-wififix-zxm
+          name: Image-618-wififix
           path: out/arch/arm64/boot/Image
           if-no-files-found: error
