@@ -44,6 +44,7 @@ jobs:
           sed -i '/Failed to load M3 image/{n;s/return ret;/return 0;/}' drivers/net/wireless/cnss2/pci.c
           sed -i 's@pm_runtime_allow(&pdev->dev);@pm_runtime_forbid(\&pdev->dev);@' drivers/bus/mhi/host/pci_generic.c
           sed -i 's@pm_runtime_set_autosuspend_delay(&pdev->dev, 2000);@pm_runtime_set_autosuspend_delay(\&pdev->dev, -1);@' drivers/bus/mhi/host/pci_generic.c
+          sed -i 's@state = mhi_tryset_pm_state(mhi_cntrl, MHI_PM_M2);@if (mhi_cntrl->mhi_dev->dev_wake) {\n\t\twrite_unlock_irq(\&mhi_cntrl->pm_lock);\n\t\treturn;\n\t}\n\tstate = mhi_tryset_pm_state(mhi_cntrl, MHI_PM_M2);@' drivers/bus/mhi/host/pm.c
           sed -i 's/CNSS_QMI_TIMEOUT_DEFAULT\s*10000/CNSS_QMI_TIMEOUT_DEFAULT 90000/' drivers/net/wireless/cnss2/main.c
           sed -i 's/-dirty/-dirty@ZXM/g' scripts/setlocalversion
           echo "--- verify ---"
