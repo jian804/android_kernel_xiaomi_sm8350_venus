@@ -37,14 +37,14 @@ jobs:
           cp -r /tmp/ssn/uapi drivers/kernelsu/uapi
           cp -rn /tmp/ssn/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
 
-      - name: Fix m3 + hold dev_wake
+      - name: Fix m3 + always exit M2
         run: |
           sed -i 's/firmware_request_nowarn/request_firmware_direct/' drivers/net/wireless/cnss2/pci.c
           sed -i '/Failed to load M3 image/{n;s/return ret;/return 0;/}' drivers/net/wireless/cnss2/pci.c
-          perl -0pi -e 's/mhi_cntrl->wake_get\(mhi_cntrl, false\);\n\tmhi_cntrl->wake_put\(mhi_cntrl, true\);/mhi_cntrl->wake_get(mhi_cntrl, false);/' drivers/bus/mhi/host/pm.c
+          sed -i 's@if (unlikely(atomic_read(&mhi_cntrl->pending_pkts) ||@if (1 || atomic_read(\&mhi_cntrl->pending_pkts) ||@' drivers/bus/mhi/host/pm.c
           sed -i 's/-dirty/-dirty@ZXM/g' scripts/setlocalversion
-          echo "--- verify wake_toggle ---"
-          grep -n -A3 'mhi_toggle_dev_wake' drivers/bus/mhi/host/pm.c | head -8
+          echo "--- verify ---"
+          grep -n -A2 'if (1 ||' drivers/bus/mhi/host/pm.c | head -6
 
       - name: Patch defconfig
         run: |
