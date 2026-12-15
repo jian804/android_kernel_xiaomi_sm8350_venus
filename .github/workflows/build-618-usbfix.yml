@@ -1,4 +1,4 @@
-name: Build 6.18 qcacld M2->M1 keep
+name: Build 6.18 qcacld dev_wake hold
 
 on:
   workflow_dispatch:
@@ -37,14 +37,14 @@ jobs:
           cp -r /tmp/ssn/uapi drivers/kernelsu/uapi
           cp -rn /tmp/ssn/kernel/include/. drivers/kernelsu/ 2>/dev/null || true
 
-      - name: Fix m3 + M2 keep M1
+      - name: Fix m3 + hold dev_wake
         run: |
           sed -i 's/firmware_request_nowarn/request_firmware_direct/' drivers/net/wireless/cnss2/pci.c
           sed -i '/Failed to load M3 image/{n;s/return ret;/return 0;/}' drivers/net/wireless/cnss2/pci.c
-          sed -i 's@struct device \*dev = &mhi_cntrl->mhi_dev->dev;@struct device *dev = \&mhi_cntrl->mhi_dev->dev;\n\treturn;@' drivers/bus/mhi/host/pm.c
+          perl -0pi -e 's/mhi_cntrl->wake_get\(mhi_cntrl, false\);\n\tmhi_cntrl->wake_put\(mhi_cntrl, true\);/mhi_cntrl->wake_get(mhi_cntrl, false);/' drivers/bus/mhi/host/pm.c
           sed -i 's/-dirty/-dirty@ZXM/g' scripts/setlocalversion
-          echo "--- verify ---"
-          grep -n 'request_firmware_direct\|return 0;\|return;' drivers/net/wireless/cnss2/pci.c drivers/bus/mhi/host/pm.c | head -10
+          echo "--- verify wake_toggle ---"
+          grep -n -A3 'mhi_toggle_dev_wake' drivers/bus/mhi/host/pm.c | head -8
 
       - name: Patch defconfig
         run: |
@@ -59,7 +59,7 @@ jobs:
                    CONFIG_PHY_QCOM_QUSB2 CONFIG_PHY_QCOM_QMP; do
             grep -q "^$k=y" "$D" || echo "$k=y" >> "$D"
           done
-          grep -nE '^#? ?CONFIG_(KSU=|HEADERS_INSTALL|QCA_CLD_WLAN|CNSS2=|USB_DWC3_DUAL)' "$D"
+          grep -nE '^#? ?CONFIG_(KSU=|HEADERS_INSTALL|QCA_CLD_WLAN|CNSS2=)' "$D"
 
       - name: Build Image
         run: |
@@ -71,6 +71,6 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: Image-618-m1keep
+          name: Image-618-dwhold
           path: out/arch/arm64/boot/Image
           if-no-files-found: error
